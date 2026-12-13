@@ -1,0 +1,30 @@
+name: Sign APK
+on: workflow_dispatch
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - id: r
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "id=$(gh run list --repo ${{ github.repository }} --workflow release.yml --status success --limit 1 --json databaseId -q '.[0].databaseId')" >> $GITHUB_OUTPUT
+      - uses: actions/download-artifact@v4
+        with:
+          name: jarvis-unsigned-release-apk
+          run-id: ${{ steps.r.outputs.id }}
+          github-token: ${{ github.token }}
+      - name: Sign
+        run: |
+          APK=$(find . -name '*.apk' | head -n1)
+          BT=$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -n1)
+          keytool -genkeypair -keystore my.jks -storepass mypass123 -keypass mypass123 -alias key -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Me"
+          $BT/zipalign -p -f 4 "$APK" aligned.apk
+          $BT/apksigner sign --ks my.jks --ks-pass pass:mypass123 --key-pass pass:mypass123 --out signed.apk aligned.apk
+          $BT/apksigner verify signed.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-signed-apk
+          path: signed.apk
